@@ -13,7 +13,6 @@ import { ComplaintsView } from './pages/owner/ComplaintsView';
 import { NoticesView } from './pages/owner/NoticesView';
 import { BackupView } from './pages/owner/BackupView';
 import { TenantPortal } from './pages/tenant/TenantPortal';
-import { TenantProfileCreation } from './pages/tenant/TenantProfileCreation';
 import { SuperAdminPortal } from './pages/superadmin/SuperAdminPortal';
 
 // Modals
@@ -29,15 +28,19 @@ import { OwnerTab, Payment, Room, Tenant } from './types';
 import { BellRing, PieChart, Wrench, Megaphone, Download, Plus, X } from 'lucide-react';
 
 export const App: React.FC = () => {
-  const { user, token, activeProperty, loading } = useAuth();
+  const { user, token, activeProperty, loading, restoreError, retryRestore } = useAuth();
   const [currentTab, setCurrentTab] = useState<OwnerTab>('dashboard');
-  const [tenantProfileCompleted, setTenantProfileCompleted] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
 
   useEffect(() => {
-    if (!user) {
-      setTenantProfileCompleted(false);
-    }
-  }, [user]);
+    const updateConnection = () => setOnline(navigator.onLine);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    return () => {
+      window.removeEventListener('online', updateConnection);
+      window.removeEventListener('offline', updateConnection);
+    };
+  }, []);
 
   // Modals state
   const [showRoomModal, setShowRoomModal] = useState(false);
@@ -90,6 +93,13 @@ export const App: React.FC = () => {
     return <AppInitSkeleton />;
   }
 
+  if (!online || restoreError) {
+    return <AppInitSkeleton connectionError onRetry={() => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) retryRestore();
+    }} />;
+  }
+
   if (!token || !user) {
     return <SignIn />;
   }
@@ -97,20 +107,11 @@ export const App: React.FC = () => {
   // Tenant Resident Portal View (Profile creation placeholder on sign-in)
   if (user.role === 'tenant') {
     return (
-      <div className="min-h-screen bg-slate-100 flex justify-center">
+      <div className="staydesk-canvas min-h-screen flex justify-center">
         <div className="w-full max-w-lg min-h-screen bg-slate-50 flex flex-col relative shadow-sm">
           <Navbar />
           <main className="flex-1 p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
-            {!tenantProfileCompleted ? (
-              <TenantProfileCreation
-                onContinueToDashboard={() => {
-                  setTenantProfileCompleted(true);
-                  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-                }}
-              />
-            ) : (
-              <TenantPortal />
-            )}
+            <TenantPortal />
           </main>
         </div>
       </div>
@@ -120,7 +121,7 @@ export const App: React.FC = () => {
   // Super Admin Platform Administration View
   if (user.role === 'superadmin') {
     return (
-      <div className="min-h-screen bg-slate-100 flex justify-center">
+      <div className="staydesk-canvas min-h-screen flex justify-center">
         <div className="w-full max-w-lg min-h-screen bg-slate-50 flex flex-col relative shadow-sm">
           <Navbar />
           <main className="flex-1 p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
@@ -150,7 +151,7 @@ export const App: React.FC = () => {
 
   // PG Owner Multi-Property Management View
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
+    <div className="staydesk-canvas min-h-screen flex justify-center">
       <div className="w-full max-w-lg min-h-screen bg-slate-50 flex flex-col relative shadow-sm">
         {/* Mobile-only top bar */}
         <Navbar />

@@ -43,7 +43,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (t?.rent) {
       setForm((prev) => ({ ...prev, amount: t.rent }));
     }
-  }, [form.tenantId, activeTenants]);
+  }, [form.tenantId, tenants]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,6 +99,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 space-y-4 overflow-y-auto" aria-busy={loading}>
+          <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
+            Record a payment already received outside StayDesk. This does not charge the tenant or verify a transaction.
+          </p>
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Select Tenant *

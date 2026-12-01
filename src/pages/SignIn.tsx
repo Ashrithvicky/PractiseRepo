@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { StyledSelect } from '../components/StyledSelect';
 import { ButtonSpinner } from '../components/LoadingStates';
+import { BrandLogo } from '../components/BrandLogo';
 import type { UserRole } from '../types';
 import { EMAIL_PATTERN, isValidEmail, isValidIndianPhone } from '../utils/validation';
 
@@ -86,7 +87,7 @@ function AuthShell({
   navigate?: (path: string) => void;
 }) {
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-brand-950 px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white selection:bg-brand-500 selection:text-white">
+    <div className="staydesk-night relative flex min-h-screen min-h-[100svh] flex-col overflow-hidden pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white selection:bg-brand-500 selection:text-white">
       <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-40 h-96 w-96 rounded-full bg-brand-600/15 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 -left-36 h-96 w-96 rounded-full bg-brand-400/10 blur-3xl" />
       <main className={'relative z-10 mx-auto flex w-full flex-1 flex-col justify-center py-2 ' + width}>
@@ -112,108 +113,102 @@ const roleShortTag: Record<PublicRole, string> = {
 };
 
 function LandingPage({ navigate }: { navigate: (path: string) => void }) {
-  const [selectedRole, setSelectedRole] = useState<PublicRole>('tenant');
-  const detail = roleDetails[selectedRole];
-  const SelectedIcon = detail.Icon;
+  const [selectedRole, setSelectedRole] = useState<PublicRole | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const roles: PublicRole[] = ['tenant', 'admin', 'superadmin'];
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (selectedRole && dialog && !dialog.open) dialog.showModal();
+  }, [selectedRole]);
+
   return (
-    <AuthShell width="max-w-lg" navigate={navigate}>
-      {/* Top Welcome Banner */}
-      <div className="mx-auto mb-12 max-w-lg text-center">
-        <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-white">
-          Welcome to StayDesk
+    <AuthShell width="max-w-xl" navigate={navigate}>
+      <div className="mx-auto mb-8 max-w-lg text-center">
+        <BrandLogo className="flex flex-col items-center gap-3" iconClassName="h-20 w-20 object-contain" textClassName="text-2xl font-extrabold tracking-tight text-white" />
+        <p className="mt-6 text-[11px] font-bold uppercase tracking-[0.2em] text-teal-200">PG &amp; hostel management</p>
+        <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
+          A better way to feel at home.
         </h1>
-        <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-brand-300/20 bg-brand-500/10 px-3 py-1.5 text-[10px] font-bold tracking-wide text-brand-200">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Simplifying Accommodation. Empowering Smarter Living
-        </div>
+        <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-slate-300">
+          Rent, rooms and requests in one place, for residents and the people who look after them.
+        </p>
       </div>
 
-      {/* Role Selector Sheet */}
-      <section aria-labelledby="choose-account-heading" className="rounded-3xl border border-white/70 bg-white p-4 text-slate-900 shadow-2xl shadow-slate-950/30 space-y-3.5">
+      <section aria-labelledby="choose-account-heading" className="space-y-5 rounded-3xl border border-white/15 bg-white/5 p-5 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-6">
         <div>
-          <h2 id="choose-account-heading" className="text-base font-extrabold tracking-tight">
+          <h2 id="choose-account-heading" className="text-xl font-bold tracking-tight text-white">
             Choose your account
           </h2>
-          <p className="text-[11px] text-slate-500">
-            Select your role to continue
+          <p className="mt-1 text-sm text-slate-300">
+            Select how you use StayDesk to continue.
           </p>
         </div>
 
-        {/* Three Sections in One Row */}
-        <div role="tablist" aria-label="Account roles" className="grid grid-cols-3 gap-2">
+        <div className="grid gap-2 min-[380px]:grid-cols-3 sm:gap-3">
           {roles.map((role) => {
             const item = roleDetails[role];
             const Icon = item.Icon;
-            const isSelected = selectedRole === role;
             return (
               <button
                 key={role}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
+                aria-haspopup="dialog"
                 onClick={() => setSelectedRole(role)}
-                className={`flex flex-col items-center justify-center rounded-2xl border p-2.5 text-center transition active:scale-[0.97] min-h-[86px] ${
-                  isSelected
-                    ? 'border-brand-600 bg-brand-50/90 ring-2 ring-brand-500/20 shadow-sm'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/80'
-                }`}
+                className="staydesk-glass flex min-h-16 min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-left transition hover:border-teal-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 min-[380px]:min-h-[128px] min-[380px]:flex-col min-[380px]:justify-center min-[380px]:px-2 min-[380px]:text-center"
               >
-                <div
-                  className={`mb-1.5 flex h-9 w-9 items-center justify-center rounded-xl transition ${
-                    isSelected
-                      ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/25'
-                      : 'bg-white text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-200/25 bg-teal-300/10 text-teal-200">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <span
-                  className={`text-[11px] font-extrabold leading-tight whitespace-nowrap ${
-                    isSelected ? 'text-brand-800' : 'text-slate-800'
-                  }`}
-                >
-                  {item.cardTitle}
+                <span className="flex-1">
+                  <span className="block text-sm font-bold leading-tight text-white">{item.cardTitle}</span>
+                  <span className="mt-1 block text-xs font-medium leading-tight text-slate-300">{roleShortTag[role]}</span>
                 </span>
-                <span className="mt-0.5 text-[9px] font-semibold text-slate-500 whitespace-nowrap">
-                  {roleShortTag[role]}
-                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-teal-200 min-[380px]:hidden" aria-hidden="true" />
               </button>
             );
           })}
         </div>
-
-        {/* Selected Role Actions */}
-        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 space-y-3">
-          <div className="flex items-start gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-              <SelectedIcon className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-extrabold text-slate-900 leading-tight">{detail.cardTitle} Portal</h3>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-600">{detail.description}</p>
-            </div>
-          </div>
-
-          <div className="grid gap-2">
-            <a
-              href={routeFor(selectedRole, 'sign-in')}
-              onClick={(event) => navigateLink(event, navigate, routeFor(selectedRole, 'sign-in'))}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-brand-600/20 transition hover:bg-brand-700 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/30"
-            >
-              Sign in as {detail.cardTitle} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-            <a
-              href={routeFor(selectedRole, 'sign-up')}
-              onClick={(event) => navigateLink(event, navigate, routeFor(selectedRole, 'sign-up'))}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-brand-200 hover:bg-brand-50/60 hover:text-brand-800 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20"
-            >
-              Create {detail.cardTitle} account
-            </a>
-          </div>
-        </div>
       </section>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="account-dialog-title"
+        onClose={() => setSelectedRole(null)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            dialogRef.current?.close();
+          }
+        }}
+        className="staydesk-glass m-auto max-h-[85svh] w-[calc(100%-2rem)] max-w-sm rounded-3xl p-6 text-white shadow-2xl backdrop:bg-slate-950/80"
+      >
+        {selectedRole && (() => {
+          const detail = roleDetails[selectedRole];
+          const Icon = detail.Icon;
+          return (
+            <>
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-sky-200/20 bg-sky-300/10 text-sky-200">
+                  <Icon className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close account options" className="rounded-lg p-2 text-slate-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+              <h2 id="account-dialog-title" className="mt-5 text-xl font-bold">{detail.cardTitle} account</h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail.description}</p>
+              <div className="mt-6 grid gap-3">
+                <a href={routeFor(selectedRole, 'sign-in')} onClick={(event) => navigateLink(event, navigate, routeFor(selectedRole, 'sign-in'))} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+                  Sign in as {detail.cardTitle} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a href={routeFor(selectedRole, 'sign-up')} onClick={(event) => navigateLink(event, navigate, routeFor(selectedRole, 'sign-up'))} className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+                  Create {detail.cardTitle} account
+                </a>
+              </div>
+            </>
+          );
+        })()}
+      </dialog>
     </AuthShell>
   );
 }

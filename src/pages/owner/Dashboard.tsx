@@ -76,7 +76,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-4">
       {/* Welcome Banner & Quick Action Buttons */}
-      <div className="bg-gradient-to-r from-brand-900 via-brand-800 to-slate-900 rounded-2xl p-4 text-white shadow-xl flex flex-col gap-3.5">
+      <div className="staydesk-panel rounded-2xl p-5 text-white flex flex-col gap-3.5">
         <div>
           <h1 className="text-lg font-extrabold tracking-tight">Property Overview</h1>
         </div>

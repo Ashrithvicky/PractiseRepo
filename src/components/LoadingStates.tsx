@@ -1,4 +1,5 @@
 import React from 'react';
+import { BrandLogo } from './BrandLogo';
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -489,27 +490,25 @@ export const ButtonSpinner: React.FC<ButtonSpinnerProps> = ({
  * Full-screen splash skeleton shown while the session is being restored.
  * Dark background (`bg-slate-900`) matching the real app init screen.
  */
-export const AppInitSkeleton: React.FC = () => (
+export const AppInitSkeleton: React.FC<{ connectionError?: boolean; onRetry?: () => void }> = ({ connectionError = false, onRetry }) => (
   <div
-    role="status"
-    aria-busy="true"
-    aria-label="Initializing StayDesk..."
-    className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white px-4"
+    role={connectionError ? 'alert' : 'status'}
+    aria-busy={!connectionError}
+    className="min-h-screen bg-gradient-to-br from-slate-950 via-brand-950 to-brand-900 flex flex-col items-center justify-center text-white px-6 text-center"
   >
-    <div
-      aria-hidden="true"
-      className="w-12 h-12 rounded-2xl bg-brand-600/90 flex items-center justify-center font-black text-2xl mb-4 shadow-xl motion-safe:animate-pulse"
-    >
-      S
-    </div>
-    <div className="flex items-center gap-2 text-slate-300 font-bold text-sm">
-      <InlineSpinner size={16} className="text-brand-400" />
-      <span>Initializing StayDesk...</span>
-    </div>
-    <div className="flex flex-col gap-2.5 w-full max-w-xs mt-8">
-      <div className="h-2 rounded bg-slate-800 motion-safe:animate-pulse w-full" />
-      <div className="h-2 rounded bg-slate-800 motion-safe:animate-pulse w-4/5 mx-auto" />
-      <div className="h-2 rounded bg-slate-800 motion-safe:animate-pulse w-3/5 mx-auto" />
-    </div>
+    <BrandLogo className="flex flex-col items-center gap-3" iconClassName="w-20 h-20 object-contain" textClassName="text-2xl font-extrabold tracking-tight text-white" />
+    <p className="mt-2 text-sm text-brand-100">A little more ease in every stay.</p>
+    {connectionError ? (
+      <div className="mt-10 max-w-xs">
+        <p className="font-bold">We couldn't reach StayDesk.</p>
+        <p className="mt-2 text-sm leading-relaxed text-slate-300">Check your connection or try again in a moment. If you have a session, it has not been removed.</p>
+        <button type="button" onClick={onRetry} className="mt-6 min-h-[44px] rounded-xl bg-white px-6 text-sm font-bold text-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Try again</button>
+      </div>
+    ) : (
+      <div className="mt-10 flex items-center gap-2 text-slate-300 text-sm">
+        <InlineSpinner size={16} className="text-brand-300" />
+        <span>Getting everything ready...</span>
+      </div>
+    )}
   </div>
 );

@@ -1,5 +1,7 @@
 # StayDesk role access matrix
 
+**Target policy, not a description of fully enforced behavior.** The current super-admin has broad access, owners can create properties, and authorization still requires a complete review. See [README.md](README.md).
+
 | Capability | User / Tenant | Admin / PG owner | Super Admin |
 |---|---|---|---|
 | View own profile and stay | Yes | Only if separately a tenant | Only for audited support need |

@@ -46,7 +46,6 @@ export const TenantModal: React.FC<TenantModalProps> = ({
     emergencyName: editingTenant?.emergency_name || '',
     emergencyPhone: editingTenant?.emergency_phone || '',
     shareContact: !!editingTenant?.share_contact,
-    createPortalAccount: true,
   });
 
   const currentRoom = rooms.find((r) => r.id === selectedRoomId);
@@ -103,7 +102,6 @@ export const TenantModal: React.FC<TenantModalProps> = ({
           emergency_name: form.emergencyName.trim(),
           emergency_phone: form.emergencyPhone.trim(),
           share_contact: form.shareContact ? 1 : 0,
-          createPortalAccount: form.createPortalAccount,
         });
         showToast(`Tenant ${form.name} checked in successfully!`);
       }
@@ -377,17 +375,9 @@ export const TenantModal: React.FC<TenantModalProps> = ({
           </div>
 
           {!editingTenant && (
-            <div>
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4"
-                  checked={form.createPortalAccount}
-                  onChange={(e) => setForm({ ...form, createPortalAccount: e.target.checked })}
-                />
-                Create Tenant Portal sign-in credentials (password defaults to <code>Tenant@123</code>)
-              </label>
-            </div>
+            <p className="text-xs text-slate-600">
+              A resident record does not create a portal login. Secure account provisioning is not available yet.
+            </p>
           )}
 
           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 pt-4 border-t border-slate-100">

@@ -2,6 +2,27 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .staydesk-night {
+    background: radial-gradient(ellipse at 82% 10%, #24375e 0%, transparent 52%),
+      radial-gradient(ellipse at 10% 85%, #153a39 0%, transparent 45%), #101a2c;
+  }
+
+  .staydesk-canvas {
+    background: #e9eef5;
+  }
+
+  .staydesk-panel {
+    background: linear-gradient(125deg, #172846, #203b52 65%, #18504a);
+    box-shadow: 0 12px 28px -16px #172846;
+  }
+
+  .staydesk-glass {
+    background: linear-gradient(145deg, #ffffff19, #ffffff08), #172742;
+    border: 1px solid #ffffff26;
+  }
+}
+
 @layer base {
   html,
   body {

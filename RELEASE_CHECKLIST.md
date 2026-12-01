@@ -10,17 +10,17 @@
 - [x] Add expense; confirm monthly net cash flow = payments received that month minus expenses dated in that month.
 - [x] Check out tenant; verify bed becomes vacant and payment history remains.
 - [x] Confirm roommate phone visibility only when sharing consent is recorded.
-- [x] Export and verify JSON backup.
+- [x] Export an encrypted property dataset and recover its JSON locally.
 
-## Production readiness (Implemented & Verified)
-- [x] Add secure owner sign-in and role-based authorization (JWT + bcrypt).
-- [x] Add tenant authentication for roommate view; enforce access checks server-side.
-- [x] Replace localStorage with secured relational database (`node:sqlite`) and tested backup/restore.
-- [x] Multi-property data isolation: `property_id` enforced on every room, tenant, payment, and expense.
-- [x] Minimize identity data: store only necessary references (e.g., last 4 digits of Aadhaar or passport number).
-- [x] Maintenance complaint ticket tracker (tenant to owner workflow).
-- [x] Real-time security audit logging for administrative actions.
-- [x] Fully responsive modern React + Tailwind interface with desktop sidebar and mobile bottom navigation.
+## Production readiness (not yet verified)
+- [ ] Complete an independent authorization, authentication and tenant-isolation review.
+- [ ] Ensure demo accounts are absent; implement secure credential lifecycle and abuse protection.
+- [ ] Configure and verify TLS for clients, services and the database.
+- [ ] Encrypt database storage, WAL and complete automated backups; protect the raw export API with TLS and define key management and recovery.
+- [ ] Review and minimize personal data, retention, deletion, device storage and audit coverage.
+- [ ] Design, deploy and test PostgreSQL, monitoring, capacity, backups and disaster recovery.
+- [ ] Build and test actual Android and iOS applications on devices.
+- [ ] Integrate and verify a payment provider before enabling online payments.
 
 ## Google Play release
 - [ ] Confirm unique final application ID (`com.staydesk.pgmanager`).

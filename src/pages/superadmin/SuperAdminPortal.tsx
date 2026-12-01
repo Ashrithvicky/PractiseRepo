@@ -83,22 +83,22 @@ export const SuperAdminPortal: React.FC = () => {
     <>
       <div className="max-w-lg mx-auto space-y-4 pb-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-purple-950 via-purple-900 to-slate-900 rounded-2xl p-4 text-white shadow-xl flex flex-col gap-3.5">
+      <div className="staydesk-panel rounded-2xl p-5 text-white flex flex-col gap-3.5">
         <div>
-          <span className="px-2.5 py-0.5 rounded-full bg-purple-800/60 text-purple-200 text-[10px] font-bold uppercase tracking-wider inline-block mb-2 border border-purple-500/30">
-            Platform Administration
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-950/30 text-teal-100 text-[10px] font-bold uppercase tracking-wider inline-block mb-2 border border-teal-200/25">
+            Organization workspace
           </span>
           <h1 className="text-lg font-extrabold tracking-tight">
             Super Admin Control Center
           </h1>
-          <p className="text-purple-200 text-[11px] mt-1">
-            Multi-property management, ecosystem metrics & security audit logs.
+          <p className="text-slate-200 text-xs mt-1">
+            Manage your properties, track occupancy and view recent activity.
           </p>
         </div>
 
         <button
           onClick={() => setShowAddPropertyModal(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-500 hover:bg-purple-600 text-white font-bold text-xs shadow-sm transition active:scale-95 w-full"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-100 hover:bg-teal-200 text-teal-950 font-bold text-sm shadow-sm transition active:scale-95 w-full focus-visible:ring-2 focus-visible:ring-white"
         >
           <Plus className="w-4 h-4" />
           <span>Create New Property</span>

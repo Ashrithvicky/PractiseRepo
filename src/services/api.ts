@@ -13,15 +13,24 @@ import {
   StayRequest,
 } from '../types';
 
-// In Capacitor (Android/iOS APK), relative "/api" won't work because
-// the app is loaded from a file:// origin. Set VITE_API_URL to your
-// backend's full URL (e.g. https://your-backend.onrender.com/api).
-// In browser dev mode, falls back to relative "/api" so the Vite proxy works.
+// Native apps need a configured HTTPS API; the browser can use the Vite proxy.
 const API_BASE = (import.meta.env.VITE_API_URL as string) || '/api';
 
+let sessionToken: string | null = null;
+
+export function setApiSessionToken(token: string | null): void {
+  sessionToken = token;
+}
+
 function getAuthHeader(): Record<string, string> {
-  const token = localStorage.getItem('staydesk_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
+}
+
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -33,14 +42,14 @@ async function handleResponse<T>(res: Response): Promise<T> {
     } catch {
       errMessage = `HTTP error ${res.status}`;
     }
-    throw new Error(errMessage);
+    throw new ApiError(errMessage, res.status);
   }
   return res.json();
 }
 
 export const api = {
   // Auth
-  async signIn(email: string, password: string): Promise<{ token: string; user: User }> {
+  async signIn(email: string, password: string): Promise<{ token: string; expiresIn: number; user: User }> {
     const requestOptions: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -50,9 +59,43 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getMe(): Promise<{ user: User; tenantDetails: any; properties: Property[] }> {
+  async getMe(signal?: AbortSignal): Promise<{ user: User; tenantDetails: any; properties: Property[] }> {
     const res = await fetch(`${API_BASE}/auth/me`, {
       headers: getAuthHeader(),
+      signal,
+    });
+    return handleResponse(res);
+  },
+
+  async signOut(): Promise<void> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch(`${API_BASE}/auth/sign-out`, {
+        method: 'POST',
+        headers: getAuthHeader(),
+        signal: controller.signal,
+      });
+      if (!res.ok && res.status !== 401 && res.status !== 403) await handleResponse(res);
+    } finally {
+      clearTimeout(timeout);
+    }
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/auth/password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    await handleResponse<{ message: string }>(res);
+  },
+
+  async updateProfile(data: { name: string; phone: string; emergencyPhone?: string | null }): Promise<{ user: User }> {
+    const res = await fetch(`${API_BASE}/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify(data),
     });
     return handleResponse(res);
   },
@@ -252,9 +295,10 @@ export const api = {
   },
 
   // Tenant Portal
-  async getTenantMe(): Promise<any> {
+  async getTenantMe(signal?: AbortSignal): Promise<any> {
     const res = await fetch(`${API_BASE}/tenant/me`, {
       headers: getAuthHeader(),
+      signal,
     });
     return handleResponse(res);
   },
@@ -333,7 +377,14 @@ export const api = {
   },
 
   // Backup Export
-  getBackupExportUrl(propertyId?: number): string {
-    return `${API_BASE}/backup/export${propertyId ? `?propertyId=${propertyId}` : ''}`;
+  async getBackupExport(propertyId: number): Promise<Blob> {
+    const res = await fetch(`${API_BASE}/backup/export?propertyId=${propertyId}`, {
+      headers: getAuthHeader(),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      await handleResponse(res);
+    }
+    return res.blob();
   },
 };

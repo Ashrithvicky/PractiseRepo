@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-mobile/
+/StayDesk APK/
 data/
 *.db
 *.db-wal
@@ -9,4 +11,6 @@ data/
 *.keystore
 .env
 .env.local
+secrets/
+.env.deploy
 .vscode/

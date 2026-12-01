@@ -1,0 +1,70 @@
+services:
+  db:
+    image: postgres:16-bookworm
+    entrypoint: ["/bin/sh", "/opt/staydesk/db-entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      POSTGRES_DB: staydesk_dev
+      POSTGRES_USER: staydesk_dev
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+      - app_db_password
+    volumes:
+      - type: bind
+        source: ${STAYDESK_ENCRYPTED_DATA_DIR:?Set STAYDESK_ENCRYPTED_DATA_DIR to an unlocked encrypted mount}/pgdata
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./init-schema.sh
+        target: /docker-entrypoint-initdb.d/10-application-schema.sh
+        read_only: true
+      - type: bind
+        source: ./db-entrypoint.sh
+        target: /opt/staydesk/db-entrypoint.sh
+        read_only: true
+      - type: bind
+        source: ./crypt-guard.sh
+        target: /opt/staydesk/crypt-guard.sh
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U staydesk_app -d staydesk_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+  app:
+    image: ${STAYDESK_APP_IMAGE:-staydesk-demo:local}
+    build:
+      context: ..
+    environment:
+      DATABASE_URL: postgresql://staydesk_app@db:5432/staydesk_dev
+      PGPASSFILE: /run/secrets/pgpass
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      STAYDESK_CONTAINER_DEMO: "true"
+      STAYDESK_DEMO_SEED: "true"
+      NODE_ENV: development
+    secrets:
+      - pgpass
+      - jwt_secret
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health', { signal: AbortSignal.timeout(2000) }).then(response => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: "no"
+secrets:
+  postgres_password:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/postgres_password
+  app_db_password:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/app_db_password
+  pgpass:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/pgpass
+  jwt_secret:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/jwt_secret

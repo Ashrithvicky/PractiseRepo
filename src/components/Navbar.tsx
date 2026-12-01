@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Building2, LogOut, ShieldCheck, UserCheck, Home, ChevronDown, User } from 'lucide-react';
 import { ProfileModal } from './ProfileModal';
 import { BrandLogo } from './BrandLogo';
+import { useToast } from './Toast';
 
 interface NavbarProps {
   onToggleMobileMenu?: () => void;
@@ -10,6 +11,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
   const { user, activeProperty, logout } = useAuth();
+  const { showToast } = useToast();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -137,9 +139,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
+                  onClick={async () => {
                     setDropdownOpen(false);
-                    logout();
+                    try {
+                      await logout();
+                    } catch (error) {
+                      console.error('Unable to revoke session:', error);
+                      showToast('Signed out on this device, but the server session could not be revoked and may remain valid until it expires.', 'error');
+                    }
                   }}
                   className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition text-left"
                 >
