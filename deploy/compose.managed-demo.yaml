@@ -1,0 +1,24 @@
+services:
+  app:
+    image: ${STAYDESK_APP_IMAGE:?Set the published image reference}
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      STAYDESK_MANAGED_DEMO: "true"
+      NODE_ENV: development
+    secrets:
+      - database_url
+      - jwt_secret
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health', { signal: AbortSignal.timeout(2000) }).then(response => { if (!response.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: "no"
+secrets:
+  database_url:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/database_url
+  jwt_secret:
+    file: ${STAYDESK_SECRETS_DIR:?Set STAYDESK_SECRETS_DIR}/jwt_secret

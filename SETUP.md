@@ -216,6 +216,8 @@ Do not use the generated applications for real customer data: the current backen
 
 The provided `Dockerfile`, `deploy/compose.demo.yaml` and scripts are for a **synthetic-data-only private demo**, not production. They have not been run on InstaBox or validated with Docker in this workspace. The API still rejects `NODE_ENV=production`; demo credentials are public and login, authorization, rate limiting, native token storage and operational controls are not ready for public use. Do not publish the database port or use real personal data.
 
+If the InstaBox kernel lacks dm-crypt, the existing encrypted local-database stack cannot run. See **Local unencrypted Docker demo** or **Managed PostgreSQL demo** below for separate options; do not disable its LUKS guard or format the existing disk.
+
 The documented InstaBox default Linux machine includes Docker and a persistent `/data` disk; templates and plans differ. Confirm Docker Compose, `findmnt`, `mountpoint`, `lsblk`, `cryptsetup`, and kernel dm-crypt support on your actual machine. InstaBox's published web port provides an HTTPS URL; its proxy forwards traffic to the machine over HTTP. The supplied stack uses HTTP on the host/container network and does **not** encrypt PostgreSQL connections between containers. Its published application port is bound only to host loopback. A private InstaBox port is recommended for a browser demo, but its access cookie or token must also work with the Android WebView and the application's bearer-token header; that integration has not been implemented or tested. Do not expose this prototype publicly as a workaround.
 
 1. An administrator must provision a **new, empty** LUKS/dm-crypt encrypted filesystem on persistent storage, mount it, and protect the recovery key separately. Verify that `/data` persistence and kernel support are suitable for your plan. Do not format, move or delete the current local Windows database or any existing disk. Disk encryption protects data and PostgreSQL WAL while locked, not against a compromised running server; host logs, swap, snapshots, other paths, the network and backups need their own protections. Encrypted swap/root and operational recovery must be configured separately.
@@ -254,6 +256,190 @@ The documented InstaBox default Linux machine includes Docker and a persistent `
 For an encrypted logical backup, install the independently maintained `age` tool on the demo host. Keep its private identity **off** that host in a protected recovery location; set `STAYDESK_BACKUP_RECIPIENT` to its public recipient and `STAYDESK_BACKUP_DIR` to an existing protected backup directory, then run `bash deploy/backup-demo.sh`. The script streams `pg_dump` into `age`, removes incomplete output on failure and does not write a plaintext dump. Store encrypted backups off-machine, protect the recovery key and regularly test restoration to an isolated fresh database. This backup command and recovery have not been tested on InstaBox; a logical dump also does not replace a complete disaster-recovery plan.
 
 InstaBox's free machines may pause and have runtime limits; they are not an availability or capacity guarantee for a production service. An own-domain setup needs a separately configured domain, certificate and reverse proxy. See [InstaBox port documentation](https://instabox.sh/docs/access/ports) and [custom-domain documentation](https://instabox.sh/docs/access/custom-domains).
+
+## Local unencrypted Docker demo on InstaBox
+
+**Only for a private, short-lived demo using synthetic data. PostgreSQL data, WAL, local secrets and backups are not encrypted at rest; database connections between containers use plaintext.** Demo account passwords are publicly documented. Do not enter real names, contact details, payment data or reused passwords. A running administrator or any user with Docker access can read data and secrets. Stop and use an encrypted host or managed database instead if these conditions are unacceptable. This stack is separate from the LUKS-protected stack and does not change its guard.
+
+The app container serves `/`, `/owner.html` and `/api`; the PostgreSQL container has no published port. The Android app runs on the phone, not in Docker. A separate frontend container is not required for this prototype. The steps below have not been run on InstaBox or a real Android device.
+
+### 1. Publish and select the image
+
+Push the updated repository and merge it into the repository's **default branch**. In GitHub Actions, wait for the test and `publish-demo-image` jobs to pass. Copy the full commit SHA and `ghcr.io/...@sha256:...` image reference from the run summary. A push alone will not deploy the VM. For a private repository and package, the VM operator needs separate read access to Git and GHCR.
+
+If Git metadata was deleted locally, recover the original repository history from GitHub before committing; do not force-push a newly initialized repository. Review the intended files and ignored secrets before staging.
+
+### 2. Prepare the VM once
+
+In the InstaBox Debian VM terminal, use a root shell on a machine you administer. Check Docker and persistent disk first:
+
+```bash
+sudo -i
+docker version
+docker compose version
+df -h /data
+findmnt -T /data
+```
+
+InstaBox documents `/data` as persistent; confirm this applies to your machine. Don't continue if Docker is unavailable, the disk is full, or `/data` isn't persistent. Never format `/data` or the previously created LUKS file. These commands create a **new** directory; `mkdir` fails if it exists. Do not rerun this section on updates:
+
+```bash
+set -euo pipefail
+umask 077
+BASE=/data/staydesk-local-demo
+mkdir -m 700 "$BASE"
+mkdir -m 700 "$BASE/pgdata" "$BASE/secrets"
+export STAYDESK_LOCAL_DATA_DIR="$BASE"
+export STAYDESK_SECRETS_DIR="$BASE/secrets"
+```
+
+Download the official PostgreSQL image and generate four new, distinct secrets without printing them. The file-based Compose secrets are bind mounts: the database container's postgres user must read its two files, and the app container's Node user (UID 1000) must read its two files.
+
+```bash
+docker pull postgres:16-bookworm
+PG_UID="$(docker run --rm --entrypoint id postgres:16-bookworm -u postgres)"
+PG_GID="$(docker run --rm --entrypoint id postgres:16-bookworm -g postgres)"
+(
+  set -euo pipefail
+  set -o noclobber
+  cd "$STAYDESK_SECRETS_DIR"
+  openssl rand -hex 32 > postgres_password
+  openssl rand -hex 32 > app_db_password
+  openssl rand -hex 48 > jwt_secret
+  printf 'db:5432:staydesk_dev:staydesk_app:%s\n' "$(< app_db_password)" > pgpass
+  chown "$PG_UID:$PG_GID" postgres_password app_db_password
+  chown 1000:1000 pgpass jwt_secret
+  chmod 600 postgres_password app_db_password pgpass jwt_secret
+)
+```
+
+Never paste secret contents into chat or GitHub. Keep these files for restarts; generating new ones won't change credentials in an already-initialized database.
+
+### 3. Get the code and start both containers
+
+Clone the GitHub repository into a **new directory**, using your own repository URL and approved Git authentication. Do not put credentials in the URL or overwrite an existing checkout:
+
+```bash
+cd "$BASE"
+read -rp 'GitHub repository HTTPS clone URL: ' REPO_URL
+git clone "$REPO_URL" repo
+cd repo
+read -rp 'Commit SHA from GitHub Actions: ' RELEASE_SHA
+git switch --detach "$RELEASE_SHA"
+git rev-parse HEAD
+```
+
+Confirm the output matches the successful Actions run. Authenticate Docker to GHCR for a private package with a classic GitHub token granting `read:packages`; enter it only at the prompt:
+
+```bash
+read -rp 'GitHub username: ' GH_USER
+read -rsp 'GitHub package read token: ' GH_TOKEN
+printf '\n'
+printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
+unset GH_TOKEN
+```
+
+Provide the full image reference from the same Actions run. The acknowledgement is specific to this **unencrypted** demo:
+
+```bash
+read -rp 'Full ghcr.io/...@sha256:... reference: ' STAYDESK_APP_IMAGE
+export STAYDESK_APP_IMAGE
+export STAYDESK_UNENCRYPTED_DEMO_ACK=synthetic-data-only
+bash deploy/start-local-demo.sh
+docker compose -f deploy/compose.local-demo.yaml ps
+curl --fail --show-error http://127.0.0.1:5000/api/health
+```
+
+Both services should be healthy. The first run initializes the new PostgreSQL data directory, creates the application role and schema, and inserts synthetic demo records. The health endpoint only checks the API process. To verify actual seeded database data:
+
+```bash
+docker compose -f deploy/compose.local-demo.yaml exec -T db \
+  psql -U staydesk_dev -d staydesk_dev -v ON_ERROR_STOP=1 \
+  -c 'SELECT count(*) AS demo_organizations FROM staydesk_app_dev.organizations;'
+```
+
+The count should be greater than zero. If startup fails, inspect `docker compose -f deploy/compose.local-demo.yaml logs --tail=80 db app` on the VM. Do not delete the data directory as a troubleshooting shortcut.
+
+For the product-owner portal, create a **development-only** owner account in the demo database. This prompts without echo; choose a fresh password of at least 12 characters. Privileged Docker/VM users can inspect the environment while the command runs. The parentheses keep the password out of the parent shell.
+
+```bash
+(
+  read -rp 'Development product-owner email: ' STAYDESK_OWNER_EMAIL
+  read -rsp 'New development password: ' STAYDESK_OWNER_PASSWORD
+  printf '\n'
+  export STAYDESK_OWNER_EMAIL STAYDESK_OWNER_PASSWORD
+  docker compose -f deploy/compose.local-demo.yaml run --rm --no-deps \
+    -e STAYDESK_OWNER_EMAIL -e STAYDESK_OWNER_PASSWORD app \
+    node --experimental-strip-types server/postgres/configureDemo.ts create-owner
+)
+```
+
+### 4. Private HTTPS from an Android phone
+
+One option is [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Install Tailscale on the Debian VM following its [official Linux instructions](https://tailscale.com/docs/install/linux), then run:
+
+```bash
+sudo tailscale up
+tailscale status
+sudo tailscale serve --bg http://127.0.0.1:5000
+tailscale serve status
+```
+
+Complete the sign-in and enable HTTPS certificates when prompted. Install Tailscale on the Android phone from its official source, sign in to the same tailnet, and connect it. Tailnet access rules must permit the phone to reach this VM. Copy the `https://...ts.net` URL displayed by `tailscale serve status` and, on the phone, visit `https://...ts.net/api/health`, `/`, and `/owner.html`. Sign in with a demo account listed earlier in this file and confirm a demo property loads. Never use Tailscale Funnel or a public port for this prototype. This route, certificate issuance and Tailscale's VM networking compatibility have not yet been verified on InstaBox; stop and investigate if they fail. An InstaBox private browser cookie does not automatically transfer to Android's app WebView.
+
+### 5. Build the Android APK
+
+After phone HTTPS access works, set GitHub Actions repository variable `STAYDESK_DEMO_API_URL` to the exact HTTPS URL from step 4 **plus `/api`**, with no trailing slash, token or credentials. Run CI again, download the `staydesk-android-debug` artifact, and install the newly built APK. Keep Tailscale connected on the phone; the prior APK cannot be updated by changing the server alone. This is a debug build, not a Play Store release.
+
+For a later update, preserve the original directories and secret files, export the four variables again, check out the matching new commit, and run the start script with the new image digest. The app migrates the database on startup; image rollback does not reverse migrations. Keep backups off the VM, encrypted separately, and test restore before relying on them. After a VM stop or reboot, check Docker and Tailscale status and start the services again; this stack deliberately has no automatic restart policy.
+
+## Managed PostgreSQL demo
+
+This alternative runs only the app container on InstaBox; a dedicated Neon project hosts the PostgreSQL data. It requires the updated image and repository commit containing `deploy/compose.managed-demo.yaml`. It has **not** been validated against a live Neon project or InstaBox. Neon documents encryption at rest and encrypted transport, but you must independently check the selected plan's backup, recovery, region, account access, usage limits and costs. The application still has public demo credentials and unfinished security; only use synthetic data on a private HTTPS route. The VM's credential files, logs, swap and snapshots are not encrypted by this setup. A privileged VM user or process with Docker access can read the credentials.
+
+1. In Neon, create a **new dedicated project for this synthetic demo**, then create a database named exactly `staydesk_demo` and select its owner role. Obtain the **direct** PostgreSQL connection URI for that database, not the pooler endpoint. The URI must contain `sslmode=require` or `sslmode=verify-full` and may also contain `channel_binding=require`; no other query options are accepted. Treat the whole URI as a password. Never commit it, put it in a `VITE_` variable, send it in chat, or use a real customer database. The application enforces TLS certificate and hostname verification even when the URI says `sslmode=require`.
+2. Push and merge the new code into the repository's default branch. Wait for the GitHub Actions `publish-demo-image` job and copy its commit SHA and digest-pinned image reference. On InstaBox, use a dedicated checkout at that exact commit, and sign in to GHCR as described above. Keep the existing LUKS file unchanged.
+3. On the VM as root, create a **new** secret directory outside the checkout. The `mkdir` fails if it already exists; don't overwrite earlier credentials. `database_url` and `jwt_secret` must be readable by the container's Node user (UID 1000). The secret URL is entered without echo and written without a newline:
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   export STAYDESK_SECRETS_DIR=/data/staydesk-managed-secrets
+   mkdir -m 700 "$STAYDESK_SECRETS_DIR"
+   read -rsp 'Paste the Neon database URI: ' NEON_URL; printf '\n'
+   ( set -o noclobber; printf '%s' "$NEON_URL" > "$STAYDESK_SECRETS_DIR/database_url" )
+   unset NEON_URL
+   ( set -o noclobber; openssl rand -hex 48 > "$STAYDESK_SECRETS_DIR/jwt_secret" )
+   chown 1000:1000 "$STAYDESK_SECRETS_DIR/database_url" "$STAYDESK_SECRETS_DIR/jwt_secret"
+   chmod 600 "$STAYDESK_SECRETS_DIR/database_url" "$STAYDESK_SECRETS_DIR/jwt_secret"
+   ```
+
+4. In the exact checkout, set the published image digest and initialize the new database **once**. This command creates `staydesk_app_dev`, migrates it and inserts synthetic records; it fails if the schema already exists. If initialization fails after creating the schema, stop and investigate rather than rerunning or deleting it. A dedicated database owner with schema creation rights is needed for initialization and migrations.
+
+   ```bash
+   export STAYDESK_APP_IMAGE='ghcr.io/your-org/your-repo@sha256:YOUR_PUBLISHED_DIGEST'
+   docker compose -f deploy/compose.managed-demo.yaml pull --policy missing app
+   docker compose -f deploy/compose.managed-demo.yaml run --rm --no-deps app \
+     node --experimental-strip-types server/postgres/managedInit.ts
+   bash deploy/start-managed-demo.sh
+   docker compose -f deploy/compose.managed-demo.yaml ps
+   curl --fail http://127.0.0.1:5000/api/health
+   ```
+
+   Check sign-in and seeded property data through a private HTTPS route too; the HTTP health response alone does not test the database. The InstaBox private-port cookie is not automatically shared with the Android WebView. A VPN with a trusted HTTPS endpoint is one possible route, but its compatibility with your InstaBox VM and phone must be checked. Never make this prototype public to work around that.
+5. To create a separate **development-only** product-owner account after startup, enter a fresh password of at least 12 characters in a trusted VM terminal. The password is temporarily visible to privileged Docker/host users in the container environment. Do not reuse the short password disclosed in chat.
+
+   ```bash
+   read -rp 'Development owner email: ' STAYDESK_OWNER_EMAIL
+   read -rsp 'New development owner password: ' STAYDESK_OWNER_PASSWORD; printf '\n'
+   export STAYDESK_OWNER_EMAIL STAYDESK_OWNER_PASSWORD
+   docker compose -f deploy/compose.managed-demo.yaml run --rm --no-deps \
+     -e STAYDESK_OWNER_EMAIL -e STAYDESK_OWNER_PASSWORD app \
+     node --experimental-strip-types server/postgres/configureDemo.ts create-owner
+   unset STAYDESK_OWNER_PASSWORD
+   ```
+
+For updates, take and verify an encrypted backup first, then select the matching new commit and image digest and run `bash deploy/start-managed-demo.sh`. Do not repeat initialization. Rollback of an image does not reverse database migrations. Backups and restore testing, VM restart behavior and the actual private mobile route remain to be verified.
 
 ## Important limitations
 

@@ -7,6 +7,7 @@ import { createDevelopmentPool } from '../../server-next/database.ts';
 import { createApp } from './app.ts';
 import { createPostgresPersistence } from './persistence.ts';
 import { validateContainerDemoUrl } from './containerConfig.ts';
+import { managedPostgresConfigFromEnv } from './managedPostgres.ts';
 import { migrateApp } from './migrate.ts';
 import { seedDemoData } from './seed.ts';
 
@@ -22,24 +23,34 @@ async function main(): Promise<void> {
   if ((keyFile || certFile) && (!keyFile || !certFile)) {
     throw new Error('Both STAYDESK_TLS_KEY_FILE and STAYDESK_TLS_CERT_FILE are required for HTTPS.');
   }
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL is required for PostgreSQL.');
   const schema = process.env.STAYDESK_APP_SCHEMA || 'staydesk_app_dev';
   if (!/^staydesk_app_(dev|test_[a-f0-9]{32})$/.test(schema)) throw new Error('Invalid application schema.');
   const port = Number(process.env.PORT || 5000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT.');
   const containerDemo = process.env.STAYDESK_CONTAINER_DEMO === 'true';
-  if (containerDemo) {
-    validateContainerDemoUrl(url);
-    if (!process.env.PGPASSFILE) throw new Error('PGPASSFILE is required for the container demo.');
+  const managedDemo = process.env.STAYDESK_MANAGED_DEMO === 'true';
+  if (containerDemo && managedDemo) throw new Error('Choose only one container demo database mode.');
+  let pool: pg.Pool;
+  if (managedDemo) {
+    if (schema !== 'staydesk_app_dev') throw new Error('Managed demo requires the dedicated demo schema.');
+    pool = new pg.Pool(managedPostgresConfigFromEnv());
   } else {
-    const validationPool = createDevelopmentPool(url);
-    await validationPool.end();
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error('DATABASE_URL is required for PostgreSQL.');
+    if (containerDemo) {
+      validateContainerDemoUrl(url);
+      if (!process.env.PGPASSFILE) throw new Error('PGPASSFILE is required for the container demo.');
+    } else {
+      const validationPool = createDevelopmentPool(url);
+      await validationPool.end();
+    }
+    pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 10, connectionTimeoutMillis: 5000 });
   }
-  const pool = new pg.Pool({ connectionString: url, options: `-c search_path=${schema}`, max: 10, connectionTimeoutMillis: 5000 });
   try {
     const schemaExists = await pool.query<{ present: boolean }>('SELECT to_regnamespace($1) IS NOT NULL AS present', [schema]);
-    if (!schemaExists.rows[0].present) throw new Error('PostgreSQL application schema not initialized; run npm run db:app:init.');
+    if (!schemaExists.rows[0].present) throw new Error(managedDemo
+      ? 'Managed demo schema not initialized; run the managed demo initialization command.'
+      : 'PostgreSQL application schema not initialized; run npm run db:app:init.');
     await migrateApp(pool);
     if (process.env.STAYDESK_DEMO_SEED === 'true') {
       const users = await pool.query<{ present: boolean }>('SELECT EXISTS (SELECT 1 FROM users) AS present');
@@ -54,7 +65,7 @@ async function main(): Promise<void> {
         res.sendFile(path.join(distDir, 'index.html'));
       });
     }
-    const host = containerDemo ? '0.0.0.0' : '127.0.0.1';
+    const host = containerDemo || managedDemo ? '0.0.0.0' : '127.0.0.1';
     const listening = () => console.log(`StayDesk PostgreSQL development server listening on ${host}:${port}`);
     if (keyFile && certFile) {
       https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile) }, app)
