@@ -33,6 +33,7 @@ test('startup reads the JWT secret from a file and rejects conflicting configura
         STAYDESK_CONTAINER_DEMO: 'true', DATABASE_URL: 'postgresql://staydesk_dev@remote:5432/staydesk_dev',
         PGPASSFILE: 'unused', STAYDESK_TLS_KEY_FILE: '', STAYDESK_TLS_CERT_FILE: '', ...extra },
     });
+
     const invalidDatabase = run({});
     assert.equal(invalidDatabase.status, 1);
     assert.match(invalidDatabase.stderr, /dedicated internal PostgreSQL service/);
@@ -43,5 +44,21 @@ test('startup reads the JWT secret from a file and rejects conflicting configura
     assert.ok(!conflictingSecret.stderr.includes(secret));
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('container owner provisioning rejects external databases and incompatible modes', () => {
+  const script = fileURLToPath(new URL('../server/postgres/configureDemo.ts', import.meta.url));
+  const env = { ...process.env, NODE_ENV: 'development', STAYDESK_CONTAINER_DEMO: 'true',
+    STAYDESK_MANAGED_DEMO: '', DATABASE_URL: 'postgresql://staydesk_dev@remote:5432/staydesk_dev', PGPASSFILE: 'unused' };
+  for (const [extra, expected] of [
+    [{}, /dedicated internal PostgreSQL service/],
+    [{ STAYDESK_MANAGED_DEMO: 'true' }, /Choose only one/],
+  ]) {
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', script, 'create-owner'], {
+      env: { ...env, ...extra }, encoding: 'utf8', timeout: 10000,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, expected);
   }
 });

@@ -3,14 +3,32 @@ import pg from 'pg';
 import { createDevelopmentPool } from '../../server-next/database.ts';
 import { assignExistingDemoOrganization } from './demoOrganization.ts';
 import { migrateApp } from './migrate.ts';
+import { managedPostgresConfigFromEnv } from './managedPostgres.ts';
+import { validateContainerDemoUrl } from './containerConfig.ts';
 
 async function main(): Promise<void> {
   if (process.env.NODE_ENV === 'production') throw new Error('Demo configuration is disabled in production.');
-  const url = process.env.DATABASE_URL;
-  const validation = createDevelopmentPool(url);
-  await validation.end();
-  if (!url || new URL(url).pathname !== '/staydesk_dev') throw new Error('The dedicated staydesk_dev database is required.');
-  const pool = new pg.Pool({ connectionString: url, options: '-c search_path=staydesk_app_dev' });
+  let pool: pg.Pool;
+  if (process.env.STAYDESK_MANAGED_DEMO === 'true' && process.env.STAYDESK_CONTAINER_DEMO === 'true') {
+    throw new Error('Choose only one container demo database mode.');
+  }
+  if (process.env.STAYDESK_MANAGED_DEMO === 'true') {
+    if (process.argv[2] !== 'create-owner') throw new Error('Managed demo supports only create-owner.');
+    pool = new pg.Pool(managedPostgresConfigFromEnv());
+  } else if (process.env.STAYDESK_CONTAINER_DEMO === 'true') {
+    if (process.argv[2] !== 'create-owner') throw new Error('Container demo supports only create-owner.');
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error('DATABASE_URL is required.');
+    validateContainerDemoUrl(url);
+    if (!process.env.PGPASSFILE) throw new Error('PGPASSFILE is required for the container demo.');
+    pool = new pg.Pool({ connectionString: url, options: '-c search_path=staydesk_app_dev' });
+  } else {
+    const url = process.env.DATABASE_URL;
+    const validation = createDevelopmentPool(url);
+    await validation.end();
+    if (!url || new URL(url).pathname !== '/staydesk_dev') throw new Error('The dedicated staydesk_dev database is required.');
+    pool = new pg.Pool({ connectionString: url, options: '-c search_path=staydesk_app_dev' });
+  }
   try {
     const schema = await pool.query<{ present: boolean }>("SELECT to_regnamespace('staydesk_app_dev') IS NOT NULL AS present");
     if (!schema.rows[0].present) throw new Error('The staydesk_app_dev schema must be initialized first.');
